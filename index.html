@@ -182,23 +182,25 @@
         }, { passive: false });
 
         var buildUrl = "Build";
+        var buildVer = "1.0.2";
         var config = {
           arguments: [],
-          dataUrl: buildUrl + "/EnergyFactory3D-WebGL.data.unityweb",
-          frameworkUrl: buildUrl + "/EnergyFactory3D-WebGL.framework.js.unityweb",
-          codeUrl: buildUrl + "/EnergyFactory3D-WebGL.wasm.unityweb",
+          dataUrl: buildUrl + "/EnergyFactory3D-WebGL.data.unityweb?v=" + buildVer,
+          frameworkUrl: buildUrl + "/EnergyFactory3D-WebGL.framework.js.unityweb?v=" + buildVer,
+          codeUrl: buildUrl + "/EnergyFactory3D-WebGL.wasm.unityweb?v=" + buildVer,
           streamingAssetsUrl: "StreamingAssets",
           fullscreenElementID: "unity-container",
           companyName: "EnergyWorld",
           productName: "EnergyFactory3D",
-          productVersion: "1.0.0",
+          productVersion: buildVer,
+          cacheControl: function () { return "no-store"; },
           // Galaxy Tab S7 FE 60fps optimization: cap DPR to 1.25
           devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.25),
           showBanner: showBanner
         };
 
         var script = document.createElement("script");
-        script.src = buildUrl + "/EnergyFactory3D-WebGL.loader.js";
+        script.src = buildUrl + "/EnergyFactory3D-WebGL.loader.js?v=" + buildVer;
         script.onload = function () {
           createUnityInstance(canvas, config, function (progress) {
             var pct = Math.min(100, Math.round(progress * 100));
