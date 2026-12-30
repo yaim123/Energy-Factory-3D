@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>에너지 팩토리 3D</title>
+    <link rel="stylesheet" href="touch-controls.css?v=1.1.0" />
     <style>
       html, body {
         margin: 0;
@@ -105,6 +106,34 @@
   <body>
     <div id="unity-container">
       <canvas id="unity-canvas" tabindex="-1"></canvas>
+      <section id="touch-controls" hidden aria-label="터치 조작">
+        <div id="move-stick" aria-label="이동 조이스틱" role="group">
+          <div class="stick-base">
+            <svg viewBox="0 0 100 100" aria-hidden="true">
+              <path d="M44 13 50 8 56 13 M87 44 92 50 87 56 M44 87 50 92 56 87 M13 44 8 50 13 56"/>
+            </svg>
+            <div class="thumb"></div>
+          </div>
+        </div>
+        <div id="touch-status">
+          <div class="identity"><b id="my-seat"></b><span id="partner-fever"></span></div>
+          <span id="action-hint"></span>
+        </div>
+        <button type="button" id="work" class="pad-key" aria-label="작업">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M9 17V8a2 2 0 0 1 4 0v6-10a2 2 0 0 1 4 0v10-8a2 2 0 0 1 4 0v9-5a2 2 0 0 1 4 0v10c0 6-4 9-9 9-4 0-6-2-8-5l-5-7c-1.5-2 1-4 3-2l3 3z"/>
+          </svg>
+          <span>작업</span>
+        </button>
+        <button type="button" id="dash" class="pad-key" aria-label="대시">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m5 6 10 10L5 26m12-20 10 10-10 10"/></svg>
+          <span>대시</span>
+        </button>
+        <button type="button" id="fever" class="pad-key" aria-label="피버">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M17 1 4 18h10l-2 13 16-19H17l5-11z"/></svg>
+          <span>피버</span>
+        </button>
+      </section>
       <div id="loading-overlay">
         <div class="title">🏭 에너지 팩토리 3D</div>
         <div class="subtitle">공장 설비와 WebRTC 협동 엔진을 준비하고 있어요…</div>
@@ -112,9 +141,32 @@
         <div id="loading-pct">0%</div>
       </div>
       <div id="unity-warning"></div>
+      <section id="coop" hidden>
+        <button id="pad-settings" hidden aria-expanded="false">조작 설정</button>
+        <div id="pad-options" class="coop-panel" hidden>
+          <strong>조이스틱 크기</strong>
+          <div><button data-size="13.5">작게</button><button data-size="16" aria-pressed="true">보통</button><button data-size="17.5">크게</button></div>
+          <strong>화면 부드러움</strong>
+          <div><button data-fps="30" aria-pressed="true">절전 30</button><button data-fps="60">부드럽게 60</button></div>
+          <button id="pad-close">완료</button>
+        </div>
+        <button id="ping-btn" hidden aria-expanded="false">신호</button>
+        <div id="ping-menu" class="coop-panel" hidden>
+          <button>불 꺼줘!</button><button>출고 부탁해!</button><button>조립해 줘!</button>
+          <button>피버 쓰자!</button><button>잘했어!</button><button>여기 도와줘!</button>
+        </div>
+        <output id="ping-banner" hidden></output>
+        <div id="coop-modal" hidden>
+          <div class="coop-panel">
+            <strong id="coop-message"></strong>
+            <div id="confirm-actions" hidden><button id="stay">계속하기</button><button id="leave">나가기</button></div>
+          </div>
+        </div>
+      </section>
       <button id="fs-btn" type="button" title="전체화면">전체화면 ⛶</button>
     </div>
 
+    <script src="touch-controls.js?v=1.1.0"></script>
     <script>
       (function () {
         function isAllowedOrigin(origin) {
@@ -128,24 +180,34 @@
         window.__efIsAllowedOrigin = isAllowedOrigin;
 
         // Buffer EF3D_INIT from parent Energy World before Unity finishes booting.
-        window.addEventListener("message", function (ev) {
+        window.__efMsgHandler = function (ev) {
           try {
-            if (!isAllowedOrigin(ev.origin)) return;
+            if (ev.source !== window.parent || !isAllowedOrigin(ev.origin)) return;
             var d = ev.data;
             if (d && d.type === "EF3D_INIT") {
               window.__efParentOrigin = ev.origin;
               window.__efEmbedConfig = {
                 supabaseUrl: d.supabaseUrl || "",
                 supabaseAnonKey: d.supabaseAnonKey || "",
-                roomCode: (d.roomCode || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6),
+                autoJoin: d.autoJoin === true,
+                roomCode: (d.roomCode || "").trim().toUpperCase(),
                 playerLabel: d.playerLabel || "",
                 embedded: true
               };
             }
           } catch (e) {}
-        });
+        };
+        window.addEventListener("message", window.__efMsgHandler);
 
         var canvas = document.getElementById("unity-canvas");
+        // Unity 6000.7's WebAssembly touch callback throws SuspendError in Chromium.
+        // Keep the browser's native compatibility click as the single input for canvas taps.
+        function routeCanvasTap(event) {
+          if (event.target === canvas) event.stopImmediatePropagation();
+        }
+        ["touchstart", "touchmove", "touchend", "touchcancel"].forEach(function (type) {
+          window.addEventListener(type, routeCanvasTap, { capture: true, passive: true });
+        });
         var container = document.getElementById("unity-container");
         var overlay = document.getElementById("loading-overlay");
         var barFill = document.getElementById("bar-fill");
@@ -182,7 +244,7 @@
         }, { passive: false });
 
         var buildUrl = "Build";
-        var buildVer = "1.0.3";
+        var buildVer = "1.1.0";
         var config = {
           arguments: [],
           dataUrl: buildUrl + "/EnergyFactory3D-WebGL.data.unityweb?v=" + buildVer,
@@ -195,7 +257,7 @@
           productVersion: buildVer,
           cacheControl: function () { return "no-store"; },
           // Galaxy Tab S7 FE 60fps optimization: cap DPR to 1.25
-          devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.25),
+          devicePixelRatio: Math.min(window.devicePixelRatio || 1, navigator.maxTouchPoints > 0 ? 1 : 1.25),
           showBanner: showBanner
         };
 
